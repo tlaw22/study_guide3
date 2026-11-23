@@ -1,3 +1,3 @@
 # study_guide3
 
-A new Flutter project.
+7th grade math slideshow

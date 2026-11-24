@@ -7,6 +7,7 @@ environment:
   sdk: ^3.13.2
 
 dependencies:
+  file_saver: ^0.7.0
   flutter:
     sdk: flutter
   google_fonts: ^9.0.0
@@ -19,3 +20,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - data/notes.json

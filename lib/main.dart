@@ -39,11 +39,13 @@ class SlideDeckScreen extends StatefulWidget {
 }
 
 class _SlideDeckScreenState extends State<SlideDeckScreen> {
+  // `final` controllers keep the same objects; `late` data arrives after loading.
   final PageController _pageController = PageController();
   final TextEditingController _jumpController = TextEditingController();
   int _currentIndex = 0;
   late SlideDeckData _slideDeck;
   bool _isLoadingSlides = true;
+  // `Object?` is nullable, so it can store an error or remain null on success.
   Object? _slidesError;
 
   List<SlidePageData> get _slides => _slideDeck.slides;
@@ -60,9 +62,11 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
     _loadSlideDeck();
   }
 
+  // `Future<void>` describes async work that completes without returning a value.
   Future<void> _loadSlideDeck() async {
     try {
       final SlideDeckData deck = await SlideDeckData.load();
+      // Check `mounted` before changing state; loading may finish after disposal.
       if (!mounted) return;
       setState(() {
         _slideDeck = deck;
@@ -101,6 +105,7 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
         mimeType: MimeType.text,
         dialogTitle: 'Download Study Guide Text',
       );
+      // The nullable path is null when the user cancels the save dialog.
       if (!mounted || savedPath == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Study guide saved to $savedPath')),
@@ -123,6 +128,7 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
   }
 
   void _handleJumpSubmitted(String rawValue) {
+    // `tryParse` returns null for invalid input; the guard handles both cases.
     final int? parsed = int.tryParse(rawValue.trim());
     if (parsed == null || parsed < 1 || parsed > _slides.length) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -203,6 +209,7 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // These decisions show loading, error, or the interactive slide deck.
     if (_isLoadingSlides) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -237,6 +244,7 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
             leading: PopupMenuButton<int>(
               tooltip: 'Table of Contents',
               onSelected: (value) {
+                // Zero is reserved for the service link; slide numbers start at 1.
                 if (value == 0) {
                   _openBritishTts();
                 } else {
@@ -418,6 +426,7 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
             itemCount: _slides.length,
             onPageChanged: (index) => setState(() => _currentIndex = index),
             itemBuilder: (context, index) {
+              // Builders create each slide only when the PageView needs it.
               final slide = _slides[index];
               return SlideContentCard(slide: slide);
             },

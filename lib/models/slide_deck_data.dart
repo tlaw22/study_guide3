@@ -77,6 +77,7 @@ class SlideDeckData {
 
   String toPlainText() {
     final StringBuffer text = StringBuffer();
+    // A counted loop gives each slide its one-based label in the export.
     for (int i = 0; i < slides.length; i++) {
       final SlidePageData slide = slides[i];
       if (i > 0) text.writeln();
@@ -98,6 +99,7 @@ class SlideDeckData {
     final Map<String, Object?> data = _asObject(json, 'slide deck');
     final Object? chaptersJson = data['chapters'];
     final Object? slidesJson = data['slides'];
+    // `is!` guards reject invalid JSON before the values are used as lists.
     if (chaptersJson is! List || slidesJson is! List) {
       throw const FormatException(
         'Slide deck "chapters" and "slides" must be lists.',

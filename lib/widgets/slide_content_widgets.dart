@@ -5,6 +5,7 @@ import '../models/slide_deck_data.dart';
 import '../theme/study_guide_colors.dart';
 
 class SlideContentCard extends StatelessWidget {
+  // A stateless widget receives immutable data and builds its UI from it.
   final SlidePageData slide;
 
   const SlideContentCard({super.key, required this.slide});
@@ -71,6 +72,7 @@ class SlideContentCard extends StatelessWidget {
                       StudyItemGrid(
                         items: slide.items,
                         isCover: slide.isCover,
+                        // Desktop gets two columns when there is enough content.
                         twoColumns: isWideDesktop && slide.items.length >= 2,
                       ),
                     ],
@@ -99,6 +101,7 @@ class StudyItemGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // This decision keeps cards in one column on narrow screens.
     if (!twoColumns) {
       return Column(
         children: items
@@ -108,7 +111,9 @@ class StudyItemGrid extends StatelessWidget {
     }
 
     final List<Widget> rows = [];
+    // Step by two to place each pair of study items on the same row.
     for (int i = 0; i < items.length; i += 2) {
+      // The final item can have no partner when the list length is odd.
       final StudyItem? rightItem = i + 1 < items.length ? items[i + 1] : null;
       rows.add(
         IntrinsicHeight(

@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_saver/file_saver.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'models/slide_deck_data.dart';
 import 'theme/study_guide_colors.dart';
@@ -42,24 +42,62 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
   // `final` controllers keep the same objects; `late` data arrives after loading.
   final PageController _pageController = PageController();
   final TextEditingController _jumpController = TextEditingController();
+  final FlutterTts _flutterTts = FlutterTts();
   int _currentIndex = 0;
   late SlideDeckData _slideDeck;
   bool _isLoadingSlides = true;
+  bool _isReading = false;
   // `Object?` is nullable, so it can store an error or remain null on success.
   Object? _slidesError;
 
+  double _speechRate = 0.5;
+  double _pitch = 1.0;
+  double _volume = 1.0;
+  Map<String, String>? _selectedVoice;
+  List<Map<String, String>> _availableVoices = [];
+
   List<SlidePageData> get _slides => _slideDeck.slides;
   List<ChapterEntry> get _chapters => _slideDeck.chapters;
-
-  // Free online British Text-to-Speech service
-  static final Uri _britishTtsUri = Uri.parse(
-    'https://www.narakeet.com/languages/british-accent-generator/',
-  );
 
   @override
   void initState() {
     super.initState();
     _loadSlideDeck();
+    _initializeTts();
+  }
+
+  Future<void> _initializeTts() async {
+    try {
+      _flutterTts.setCompletionHandler(() {
+        if (mounted) {
+          setState(() => _isReading = false);
+        }
+      });
+      _flutterTts.setErrorHandler((msg) {
+        if (mounted) {
+          setState(() => _isReading = false);
+        }
+      });
+
+      final voices = await _flutterTts.getVoices;
+      if (mounted && voices != null) {
+        final voiceList = (voices as List).map((v) {
+          final voiceMap = v as Map;
+          return {
+            'name': (voiceMap['name'] ?? '').toString(),
+            'locale': (voiceMap['locale'] ?? '').toString(),
+          };
+        }).toList();
+        setState(() {
+          _availableVoices = voiceList.cast<Map<String, String>>();
+          if (_availableVoices.isNotEmpty) {
+            _selectedVoice = _availableVoices.first;
+          }
+        });
+      }
+    } catch (e) {
+      // TTS initialization may fail on unsupported platforms
+    }
   }
 
   // `Future<void>` describes async work that completes without returning a value.
@@ -81,19 +119,181 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
     }
   }
 
-  Future<void> _openBritishTts() async {
-    if (!await launchUrl(
-      _britishTtsUri,
-      mode: LaunchMode.externalApplication,
-    )) {
+  Future<void> _toggleReadAloud() async {
+    if (_isReading) {
+      await _flutterTts.stop();
+      if (mounted) {
+        setState(() => _isReading = false);
+      }
+      return;
+    }
+
+    final slide = _slides[_currentIndex];
+    final text = slide.toSpeechText();
+
+    try {
+      if (_selectedVoice != null) {
+        await _flutterTts.setVoice(_selectedVoice!);
+      }
+      await _flutterTts.setSpeechRate(_speechRate);
+      await _flutterTts.setPitch(_pitch);
+      await _flutterTts.setVolume(_volume);
+
+      if (mounted) {
+        setState(() => _isReading = true);
+      }
+      await _flutterTts.speak(text);
+    } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not open the free read-aloud service.'),
-          ),
+          SnackBar(content: Text('Could not read slide: $e')),
         );
       }
     }
+  }
+
+  void _showTtsSettings() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Text-to-Speech Settings',
+          style: GoogleFonts.pacifico(
+            color: StudyGuideColors.header,
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
+          ),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_availableVoices.isNotEmpty) ...[
+                const Text(
+                  'Voice:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: StudyGuideColors.bodyText,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButton<Map<String, String>>(
+                  value: _selectedVoice,
+                  isExpanded: true,
+                  items: _availableVoices.map((voice) {
+                    return DropdownMenuItem(
+                      value: voice,
+                      child: Text(
+                        '${voice['name']} (${voice['locale']})',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (voice) {
+                    if (voice != null) {
+                      setState(() => _selectedVoice = voice);
+                      Navigator.of(ctx).pop();
+                      _showTtsSettings();
+                    }
+                  },
+                ),
+                const SizedBox(height: 16),
+              ],
+              const Text(
+                'Speed:',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: StudyGuideColors.bodyText,
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Slider(
+                      value: _speechRate,
+                      min: 0.0,
+                      max: 1.0,
+                      divisions: 10,
+                      label: '${(_speechRate * 100).toStringAsFixed(0)}%',
+                      onChanged: (value) {
+                        setState(() => _speechRate = value);
+                      },
+                    ),
+                  ),
+                  Text(
+                    '${(_speechRate * 100).toStringAsFixed(0)}%',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Pitch:',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: StudyGuideColors.bodyText,
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Slider(
+                      value: _pitch,
+                      min: 0.5,
+                      max: 2.0,
+                      divisions: 15,
+                      label: _pitch.toStringAsFixed(1),
+                      onChanged: (value) {
+                        setState(() => _pitch = value);
+                      },
+                    ),
+                  ),
+                  Text(
+                    _pitch.toStringAsFixed(1),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Volume:',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: StudyGuideColors.bodyText,
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Slider(
+                      value: _volume,
+                      min: 0.0,
+                      max: 1.0,
+                      divisions: 10,
+                      label: '${(_volume * 100).toStringAsFixed(0)}%',
+                      onChanged: (value) {
+                        setState(() => _volume = value);
+                      },
+                    ),
+                  ),
+                  Text(
+                    '${(_volume * 100).toStringAsFixed(0)}%',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _downloadSlideDeck() async {
@@ -204,6 +404,7 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
   void dispose() {
     _pageController.dispose();
     _jumpController.dispose();
+    _flutterTts.stop();
     super.dispose();
   }
 
@@ -244,12 +445,7 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
             leading: PopupMenuButton<int>(
               tooltip: 'Table of Contents',
               onSelected: (value) {
-                // Zero is reserved for the service link; slide numbers start at 1.
-                if (value == 0) {
-                  _openBritishTts();
-                } else {
-                  _jumpToSlideNumber(value);
-                }
+                _jumpToSlideNumber(value);
               },
               offset: const Offset(0, 48),
               itemBuilder: (context) => [
@@ -280,31 +476,6 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
                         ),
                       ],
                     ),
-                  ),
-                ),
-                const PopupMenuDivider(),
-                const PopupMenuItem<int>(
-                  value: 0,
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.record_voice_over,
-                        color: StudyGuideColors.question,
-                        size: 20,
-                      ),
-                      SizedBox(width: 12),
-                      Flexible(
-                        child: Text(
-                          'Free Read Aloud Service',
-                          maxLines: 2,
-                          style: TextStyle(
-                            color: StudyGuideColors.bodyText,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
                 ),
               ],
@@ -347,6 +518,16 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
               ),
             ),
             actions: [
+              if (_availableVoices.isNotEmpty)
+                IconButton(
+                  tooltip: 'Text-to-Speech Settings',
+                  onPressed: _showTtsSettings,
+                  icon: const Icon(
+                    Icons.settings,
+                    color: StudyGuideColors.bodyText,
+                    size: 24,
+                  ),
+                ),
               // Right-side "Jump to Page" input field
               Center(
                 child: Container(
@@ -428,7 +609,11 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
             itemBuilder: (context, index) {
               // Builders create each slide only when the PageView needs it.
               final slide = _slides[index];
-              return SlideContentCard(slide: slide);
+              return SlideContentCard(
+                slide: slide,
+                onReadAloud: _availableVoices.isNotEmpty ? _toggleReadAloud : null,
+                isReading: _isReading,
+              );
             },
           ),
           bottomNavigationBar: SafeArea(

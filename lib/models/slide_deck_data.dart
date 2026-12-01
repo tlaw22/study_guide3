@@ -30,6 +30,12 @@ class SlidePageData {
     this.isCover = false,
   });
 
+  String toSpeechText() => [
+    header,
+    if (subtitle.isNotEmpty) subtitle,
+    for (final item in items) ...[item.question, item.answer],
+  ].join('\n');
+
   factory SlidePageData.fromJson(Object? json) {
     final Map<String, Object?> data = _asObject(json, 'slide');
     final Object? itemsJson = data['items'];

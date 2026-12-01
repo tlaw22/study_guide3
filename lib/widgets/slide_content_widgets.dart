@@ -7,8 +7,15 @@ import '../theme/study_guide_colors.dart';
 class SlideContentCard extends StatelessWidget {
   // A stateless widget receives immutable data and builds its UI from it.
   final SlidePageData slide;
+  final VoidCallback? onReadAloud;
+  final bool isReading;
 
-  const SlideContentCard({super.key, required this.slide});
+  const SlideContentCard({
+    super.key,
+    required this.slide,
+    this.onReadAloud,
+    this.isReading = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +46,23 @@ class SlideContentCard extends StatelessWidget {
                         ? CrossAxisAlignment.center
                         : CrossAxisAlignment.start,
                     children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: IconButton(
+                          tooltip: onReadAloud == null
+                              ? 'Read aloud unavailable on this platform'
+                              : isReading
+                              ? 'Stop reading'
+                              : 'Read slide aloud',
+                          onPressed: onReadAloud,
+                          icon: Icon(
+                            isReading ? Icons.stop : Icons.volume_up,
+                            color: slide.isCover
+                                ? Colors.white
+                                : StudyGuideColors.bodyText,
+                          ),
+                        ),
+                      ),
                       Text(
                         slide.header,
                         textAlign: slide.isCover

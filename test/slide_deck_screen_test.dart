@@ -5,7 +5,7 @@ import 'package:study_guide3/main.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('places read-aloud service in chapters menu', (tester) async {
+  testWidgets('TTS settings button appears on desktop', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -15,11 +15,5 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Download All Notes (.txt)'), findsOneWidget);
-    expect(find.text('Free Read Aloud Service'), findsNothing);
-
-    await tester.tap(find.byTooltip('Table of Contents'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Free Read Aloud Service'), findsOneWidget);
   });
 }

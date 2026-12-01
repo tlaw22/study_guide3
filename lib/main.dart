@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -68,35 +69,61 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
 
   Future<void> _initializeTts() async {
     try {
+      print('Initializing TTS...');
+      
       _flutterTts.setCompletionHandler(() {
+        print('TTS completion');
         if (mounted) {
           setState(() => _isReading = false);
         }
       });
+      
       _flutterTts.setErrorHandler((msg) {
+        print('TTS Error: $msg');
         if (mounted) {
           setState(() => _isReading = false);
         }
       });
 
+      // Force initialization on web by calling any method
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      print('Getting voices...');
       final voices = await _flutterTts.getVoices;
+      print('Got voices: $voices (type: ${voices.runtimeType})');
+      
       if (mounted && voices != null) {
-        final voiceList = (voices as List).map((v) {
-          final voiceMap = v as Map;
-          return {
-            'name': (voiceMap['name'] ?? '').toString(),
-            'locale': (voiceMap['locale'] ?? '').toString(),
-          };
-        }).toList();
-        setState(() {
-          _availableVoices = voiceList.cast<Map<String, String>>();
-          if (_availableVoices.isNotEmpty) {
-            _selectedVoice = _availableVoices.first;
-          }
-        });
+        final voicesList = voices is List ? voices : (voices as Iterable).toList();
+        print('Voices list length: ${voicesList.length}');
+        
+        if (voicesList.isNotEmpty) {
+          final voiceList = voicesList.map((v) {
+            if (v is Map) {
+              return {
+                'name': (v['name'] ?? '').toString(),
+                'locale': (v['locale'] ?? '').toString(),
+              };
+            }
+            return {'name': v.toString(), 'locale': 'unknown'};
+          }).toList();
+          
+          setState(() {
+            _availableVoices = voiceList.cast<Map<String, String>>();
+            if (_availableVoices.isNotEmpty) {
+              _selectedVoice = _availableVoices.first;
+              print('TTS initialized with ${_availableVoices.length} voices');
+              print('First voice: $_selectedVoice');
+            }
+          });
+        } else {
+          print('Voices list is empty');
+        }
+      } else {
+        print('No voices available (voices=$voices)');
       }
-    } catch (e) {
-      // TTS initialization may fail on unsupported platforms
+    } catch (e, st) {
+      print('TTS initialization error: $e');
+      print('Stack trace: $st');
     }
   }
 
@@ -121,6 +148,7 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
 
   Future<void> _toggleReadAloud() async {
     if (_isReading) {
+      print('Stopping TTS');
       await _flutterTts.stop();
       if (mounted) {
         setState(() => _isReading = false);
@@ -132,19 +160,48 @@ class _SlideDeckScreenState extends State<SlideDeckScreen> {
     final text = slide.toSpeechText();
 
     try {
+      print('=== Starting TTS ===');
+      print('Text: ${text.substring(0, math.min(50, text.length))}...');
+      
       if (_selectedVoice != null) {
+        print('Setting voice: $_selectedVoice');
         await _flutterTts.setVoice(_selectedVoice!);
+      } else {
+        print('Warning: No voice selected');
       }
+      
+      print('Setting speech rate to: $_speechRate');
       await _flutterTts.setSpeechRate(_speechRate);
+      
+      print('Setting pitch to: $_pitch');
       await _flutterTts.setPitch(_pitch);
+      
+      print('Setting volume to: $_volume');
       await _flutterTts.setVolume(_volume);
 
       if (mounted) {
         setState(() => _isReading = true);
       }
-      await _flutterTts.speak(text);
-    } catch (e) {
+      
+      print('Calling speak() with ${text.length} characters');
+      final result = await _flutterTts.speak(text);
+      print('Speak result: $result (type: ${result.runtimeType})');
+      
+      if (result == 0 || result == null) {
+        print('Warning: Speak may have failed (result=$result)');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Text-to-speech failed to start. Try refreshing the page.')),
+          );
+          setState(() => _isReading = false);
+        }
+      }
+    } catch (e, st) {
+      print('=== Error during TTS ===');
+      print('Error: $e');
+      print('Stack trace: $st');
       if (mounted) {
+        setState(() => _isReading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not read slide: $e')),
         );

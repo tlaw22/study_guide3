@@ -12,7 +12,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(const Mod4StudyGuideApp());
-    await tester.pumpAndSettle();
+    
+    // Allow initialization timers to complete
+    await tester.pumpAndSettle(const Duration(seconds: 2));
 
     expect(find.text('Download All Notes (.txt)'), findsOneWidget);
   });
